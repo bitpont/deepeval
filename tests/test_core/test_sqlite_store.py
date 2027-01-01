@@ -848,7 +848,10 @@ class TestTestRunManagerIntegration:
 
         mgr.save_test_run_locally()  # must not raise
 
-        assert "disk I/O error" in capsys.readouterr().err
+        # Rich may wrap the warning inside the exception text after a long path.
+        warning = " ".join(capsys.readouterr().err.split())
+        assert "Warning: failed to save test run" in warning
+        assert "disk I/O error" in warning
         assert mgr.last_saved_path is None
 
 

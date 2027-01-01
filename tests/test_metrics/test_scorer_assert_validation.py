@@ -22,6 +22,7 @@ access is required.
 import subprocess
 import sys
 import types
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -263,6 +264,6 @@ def test_validation_fires_under_python_optimized():
         [sys.executable, "-O", "-c", code],
         capture_output=True,
         text=True,
-        cwd=__file__.rsplit("/", 2)[0],
+        cwd=Path(__file__).resolve().parents[2],
     )
     assert result.returncode == 0, result.stderr

@@ -21,8 +21,10 @@ from deepeval.metrics.utils import (
 )
 from deepeval.config.eval_mode import EvalMode
 from deepeval.models import DeepEvalBaseLLM
+from deepeval.semantic_layer.evaluator import EvaluatorEvalMode, EvaluatorSystem
 from deepeval.test_case import LLMTestCase
 
+from tests.test_metrics.helpers import measure, reprompted_turns
 from tests.test_metrics.system_one_fakes import (
     ExplodingSystemOneModel,
     FakeSystemOneModel,
@@ -52,6 +54,13 @@ NO_WHOLE_METRIC_FORM = {
     "ConversationalJevEval",
 }
 
+# These voice metrics use System One to confirm individual reprompts.
+REPROMPT_METRICS = (
+    metrics_module.RepromptMetric,
+    metrics_module.AgentResponsivenessMetric,
+    metrics_module.VoiceReliabilityMetric,
+)
+
 
 def _metric_classes():
     for name in dir(metrics_module):
@@ -74,17 +83,33 @@ def test_every_system_one_metric_uses_its_system_one_model():
         for cls in _metric_classes()
         if _takes(cls, "system_one_model")
         and cls.__name__ not in NO_WHOLE_METRIC_FORM
+        and cls not in REPROMPT_METRICS
         and not has_whole_metric_form(object.__new__(cls))
     ]
     assert missing == []
 
 
+@pytest.mark.parametrize("cls", REPROMPT_METRICS)
+def test_voice_reprompt_uses_supplied_system_one_model(cls):
+    assert cls.evaluator_info.systems == [EvaluatorSystem.VOICE]
+    assert cls.evaluator_info.eval_modes == [EvaluatorEvalMode.HYBRID]
+    model = FakeSystemOneModel(answer_fn=answer_everything())
+    metric = cls(system_one_model=model, use_speech_detection=False)
+    turns = reprompted_turns()
+    measure(metric, turns)
+    [(state, questions)] = model.calls
+    assert state["candidates"][0]["caller_line"] == turns[2].content
+    assert list(questions) == ["candidate_0"]
+
+
 def test_every_system_one_metric_takes_eval_mode():
+    # Reprompt always asks the supplied judge about individual candidates.
     missing = [
         cls.__name__
         for cls in _metric_classes()
         if _takes(cls, "system_one_model")
         and not _takes(cls, "eval_mode")
+        and cls is not metrics_module.RepromptMetric
         and cls.__name__ not in {"JevEval", "ConversationalJevEval"}
     ]
     assert missing == []
